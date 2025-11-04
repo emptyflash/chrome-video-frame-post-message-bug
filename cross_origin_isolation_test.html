@@ -1,0 +1,99 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <title>Cross-Origin Isolation VideoFrame Test</title>
+</head>
+<body>
+    <h1>Cross-Origin Isolation VideoFrame Transfer Test</h1>
+    <div id="status">Loading...</div>
+    <div id="console"></div>
+
+    <script>
+        const statusEl = document.getElementById('status');
+        const consoleEl = document.getElementById('console');
+
+        function log(message) {
+            console.log(message);
+            consoleEl.innerHTML += `<div>${message}</div>`;
+        }
+
+        async function runCrossOriginTest() {
+            log('=== Testing Cross-Origin VideoFrame Transfer ===');
+            log(`Cross-origin isolated: ${self.crossOriginIsolated}`);
+
+            // Create test iframe with cross-origin isolation
+            const iframe = document.createElement('iframe');
+            iframe.style.width = '400px';
+            iframe.style.height = '300px';
+            iframe.src = 'https://child.ngrok.io/child.html';
+            document.body.appendChild(iframe);
+
+            // Wait for iframe to load
+            await new Promise(resolve => {
+                iframe.onload = resolve;
+            });
+
+            // Test 1: Send VideoFrame from parent to child
+            log('Test 1: Parent → Child VideoFrame transfer');
+            try {
+                const canvas = document.createElement('canvas');
+                canvas.width = 100;
+                canvas.height = 100;
+                const ctx = canvas.getContext('2d');
+                ctx.fillStyle = 'purple';
+                ctx.fillRect(0, 0, 100, 100);
+                const frame = new VideoFrame(canvas, { timestamp: 0 });
+
+                iframe.contentWindow.postMessage({
+                    type: 'test_frame_from_parent',
+                    frame: frame
+                }, 'https://child.ngrok.io', [frame]);
+                log('✓ VideoFrame sent from parent to child');
+            } catch (e) {
+                log(`✗ Parent → Child transfer failed: ${e.message}`);
+            }
+
+            // Test 2: Listen for frames from child
+            log('Test 2: Child → Parent VideoFrame transfer');
+            let frameReceived = false;
+
+            window.addEventListener('message', (e) => {
+                if (e.data.frame && !frameReceived) {
+                    frameReceived = true;
+                    log('✓ VideoFrame received from child');
+
+                    try {
+                        // Try to use the received frame
+                        const canvas = document.createElement('canvas');
+                        canvas.width = 400;
+                        canvas.height = 300;
+                        const ctx = canvas.getContext('2d');
+                        ctx.drawImage(e.data.frame, 0, 0);
+                        log('✓ Successfully drew received VideoFrame');
+                        e.data.frame.close();
+                    } catch (drawError) {
+                        log(`✗ Failed to draw received VideoFrame: ${drawError.message}`);
+                    }
+                }
+            });
+
+            // Set timeout to check if we receive frames
+            setTimeout(() => {
+                if (!frameReceived) {
+                    log('✗ No VideoFrames received from child within timeout');
+                    log('This confirms the cross-origin VideoFrame transfer bug');
+                }
+            }, 5000);
+
+            log('=== Cross-Origin Test Complete ===');
+            statusEl.textContent = 'Cross-origin test completed - check console';
+        }
+
+        runCrossOriginTest().catch(e => {
+            log(`Test failed: ${e.message}`);
+            statusEl.textContent = 'Tests failed';
+        });
+    </script>
+</body>
+</html>
+

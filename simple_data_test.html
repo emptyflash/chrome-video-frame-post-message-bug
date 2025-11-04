@@ -1,0 +1,112 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <title>Simple Data Transfer Test</title>
+</head>
+<body>
+    <h1>Testing Simple Data Transfer</h1>
+    <div id="status">Loading...</div>
+    <div id="console"></div>
+
+    <script>
+        const statusEl = document.getElementById('status');
+        const consoleEl = document.getElementById('console');
+
+        function log(message) {
+            console.log(message);
+            consoleEl.innerHTML += `<div>${message}</div>`;
+        }
+
+        async function runSimpleDataTests() {
+            log('=== Testing Simple Data Types ===');
+
+            // Create test iframe
+            const iframe = document.createElement('iframe');
+            iframe.style.width = '400px';
+            iframe.style.height = '300px';
+            iframe.src = 'https://child.ngrok.io/child.html';
+            document.body.appendChild(iframe);
+
+            // Wait for iframe to load
+            await new Promise(resolve => {
+                iframe.onload = resolve;
+            });
+
+            // Test different data types
+            const tests = [
+                { name: 'String', data: 'Hello World' },
+                { name: 'Number', data: 42 },
+                { name: 'Object', data: { key: 'value', nested: { prop: 'test' } } },
+                { name: 'Array', data: [1, 2, 3, 'test'] },
+                { name: 'ArrayBuffer', data: new ArrayBuffer(16) },
+                { name: 'ImageBitmap', data: null },
+                { name: 'OffscreenCanvas', data: null }
+            ];
+
+            // Create ImageBitmap
+            const canvas = document.createElement('canvas');
+            canvas.width = 100;
+            canvas.height = 100;
+            const ctx = canvas.getContext('2d');
+            ctx.fillStyle = 'red';
+            ctx.fillRect(0, 0, 100, 100);
+
+            try {
+                const imageBitmap = await createImageBitmap(canvas);
+                tests[5].data = imageBitmap;
+            } catch (e) {
+                log(`✗ Could not create ImageBitmap: ${e.message}`);
+            }
+
+            // Create OffscreenCanvas
+            try {
+                const offscreenCanvas = new OffscreenCanvas(100, 100);
+                const offscreenCtx = offscreenCanvas.getContext('2d');
+                offscreenCtx.fillStyle = 'blue';
+                offscreenCtx.fillRect(0, 0, 100, 100);
+                tests[6].data = offscreenCanvas;
+            } catch (e) {
+                log(`✗ Could not create OffscreenCanvas: ${e.message}`);
+            }
+
+            // Run tests
+            for (const test of tests) {
+                if (test.data === null) continue;
+
+                log(`Test: ${test.name}`);
+                try {
+                    const transferable = test.name === 'ArrayBuffer' ||
+                                       test.name === 'ImageBitmap' ||
+                                       test.name === 'OffscreenCanvas';
+
+                    if (transferable) {
+                        iframe.contentWindow.postMessage({
+                            type: 'test_data',
+                            dataType: test.name,
+                            data: test.data
+                        }, '*', [test.data]);
+                    } else {
+                        iframe.contentWindow.postMessage({
+                            type: 'test_data',
+                            dataType: test.name,
+                            data: test.data
+                        }, '*');
+                    }
+                    log(`✓ ${test.name} sent successfully`);
+                } catch (e) {
+                    log(`✗ ${test.name} failed: ${e.message}`);
+                }
+            }
+
+            log('=== Simple Data Tests Complete ===');
+            statusEl.textContent = 'Simple data tests completed';
+        }
+
+        runSimpleDataTests().catch(e => {
+            log(`Test failed: ${e.message}`);
+            statusEl.textContent = 'Tests failed';
+        });
+    </script>
+</body>
+</html>
+

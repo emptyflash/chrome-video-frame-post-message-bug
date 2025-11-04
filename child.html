@@ -1,0 +1,41 @@
+<!DOCTYPE html>
+<html>
+    <head>
+    </head>
+    <body>
+        <canvas id="canvas"></canvas>
+        <script>
+            const canvas = document.getElementById("canvas")
+            const ctx = canvas.getContext("2d");
+            function draw() {
+                ctx.clearRect(0, 0, canvas.width, canvas.height)
+                ctx.fillStyle = 'blue';
+                ctx.fillRect(canvas.width*Math.random(), canvas.height*Math.random(), 100, 100);
+                requestAnimationFrame(draw)
+            }
+            draw()
+            const stream = canvas.captureStream(60);
+            const tracks = stream.getVideoTracks();
+            const processor = new MediaStreamTrackProcessor(tracks[0]);
+            const reader = processor.readable.getReader();
+
+            (async () => {
+                while (true) {
+                    const { done, value } = await reader.read();
+                    if (done) {
+                        if (value) value.close();
+                        break;
+                    }
+
+                    try {
+                        parent.postMessage({
+                            frame: value
+                        }, '*', [value]);
+                    } finally {
+                        value.close();
+                    }
+                }
+            })()
+        </script>
+    </body>
+</html>

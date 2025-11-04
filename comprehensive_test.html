@@ -1,0 +1,159 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <title>Comprehensive VideoFrame Test</title>
+</head>
+<body>
+    <h1>VideoFrame Transfer Test Suite</h1>
+    <div id="status">Loading...</div>
+    <div id="console"></div>
+
+    <script>
+        const statusEl = document.getElementById('status');
+        const consoleEl = document.getElementById('console');
+
+        function log(message) {
+            console.log(message);
+            consoleEl.innerHTML += `<div>${new Date().toISOString()}: ${message}</div>`;
+        }
+
+        async function runTests() {
+            log('Starting comprehensive VideoFrame tests...');
+
+            // Test 1: Environment check
+            log('=== Environment Check ===');
+            log(`Cross-origin isolated: ${self.crossOriginIsolated}`);
+            log(`SharedArrayBuffer available: ${typeof SharedArrayBuffer !== 'undefined'}`);
+            log(`VideoFrame available: ${typeof VideoFrame !== 'undefined'}`);
+            log(`MediaStreamTrackProcessor available: ${typeof MediaStreamTrackProcessor !== 'undefined'}`);
+
+            // Test 2: Basic VideoFrame creation
+            log('=== Basic VideoFrame Creation ===');
+            try {
+                const canvas = document.createElement('canvas');
+                canvas.width = 100;
+                canvas.height = 100;
+                const ctx = canvas.getContext('2d');
+                ctx.fillStyle = 'red';
+                ctx.fillRect(0, 0, 100, 100);
+
+                const frame = new VideoFrame(canvas, { timestamp: 0 });
+                log('✓ VideoFrame created successfully');
+                log(`  - Format: ${frame.format}`);
+                log(`  - Width: ${frame.codedWidth}`);
+                log(`  - Height: ${frame.codedHeight}`);
+
+                // Test 3: Same-origin transfer
+                log('=== Same-origin Transfer Test ===');
+                try {
+                    const channel = new MessageChannel();
+                    let transferSuccess = false;
+
+                    channel.port1.onmessage = (e) => {
+                        if (e.data === 'success') {
+                            transferSuccess = true;
+                            log('✓ VideoFrame transferred successfully via MessageChannel');
+                        }
+                    };
+
+                    channel.port2.postMessage({ frame: frame.clone() }, [frame.clone()]);
+
+                    // Give it a moment to process
+                    setTimeout(() => {
+                        if (!transferSuccess) {
+                            log('✗ VideoFrame transfer via MessageChannel failed (no response)');
+                        }
+                    }, 100);
+
+                } catch (e) {
+                    log(`✗ VideoFrame transfer failed: ${e.message}`);
+                }
+
+                // Test 4: Canvas capture stream test
+                log('=== Canvas Capture Stream Test ===');
+                try {
+                    const stream = canvas.captureStream(30);
+                    const tracks = stream.getVideoTracks();
+
+                    if (tracks.length > 0 && typeof MediaStreamTrackProcessor !== 'undefined') {
+                        log('✓ Canvas capture stream and MediaStreamTrackProcessor available');
+
+                        const processor = new MediaStreamTrackProcessor(tracks[0]);
+                        const reader = processor.readable.getReader();
+
+                        // Read one frame
+                        const { done, value } = await reader.read();
+                        if (!done && value) {
+                            log('✓ Captured VideoFrame from canvas stream');
+                            value.close();
+                        } else {
+                            log('✗ Failed to capture VideoFrame from canvas stream');
+                        }
+                        reader.releaseLock();
+                    } else {
+                        log('✗ Canvas capture stream or MediaStreamTrackProcessor not available');
+                    }
+                } catch (e) {
+                    log(`✗ Canvas capture stream test failed: ${e.message}`);
+                }
+
+                frame.close();
+
+            } catch (e) {
+                log(`✗ Basic VideoFrame test failed: ${e.message}`);
+            }
+
+            // Test 5: Cross-origin iframe test
+            log('=== Cross-origin Iframe Test ===');
+            try {
+                const iframe = document.createElement('iframe');
+                iframe.style.width = '400px';
+                iframe.style.height = '300px';
+                iframe.src = 'https://child.ngrok.io/child.html';
+                document.body.appendChild(iframe);
+
+                let frameReceived = false;
+
+                window.addEventListener('message', (e) => {
+                    if (e.data.frame && !frameReceived) {
+                        frameReceived = true;
+                        log('✓ VideoFrame received from cross-origin iframe');
+
+                        try {
+                            // Try to use the received frame
+                            const canvas = document.createElement('canvas');
+                            canvas.width = 400;
+                            canvas.height = 300;
+                            const ctx = canvas.getContext('2d');
+                            ctx.drawImage(e.data.frame, 0, 0);
+                            log('✓ Successfully drew received VideoFrame to canvas');
+                            e.data.frame.close();
+                        } catch (drawError) {
+                            log(`✗ Failed to draw received VideoFrame: ${drawError.message}`);
+                        }
+                    }
+                });
+
+                // Set timeout to check if we receive frames
+                setTimeout(() => {
+                    if (!frameReceived) {
+                        log('✗ No VideoFrames received from cross-origin iframe within timeout');
+                    }
+                }, 5000);
+
+            } catch (e) {
+                log(`✗ Cross-origin iframe test setup failed: ${e.message}`);
+            }
+
+            log('=== Test Suite Complete ===');
+            statusEl.textContent = 'Tests completed - check console for details';
+        }
+
+        runTests().catch(e => {
+            log(`Test suite failed: ${e.message}`);
+            statusEl.textContent = 'Tests failed';
+        });
+    </script>
+</body>
+</html>
+

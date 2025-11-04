@@ -1,0 +1,20 @@
+<!DOCTYPE html>
+<html>
+    <head>
+    </head>
+    <body>
+        <canvas id="canvas"></canvas>
+        <script>
+        const iframe = document.createElement("iframe");
+        iframe.src = 'https://child.ngrok.io/child.html';
+        document.body.appendChild(iframe)
+        const canvas = document.getElementById("canvas")
+        const ctx = canvas.getContext("2d");
+        window.addEventListener("message", function (e) {
+            console.log(e)
+            const frame = e.data.frame;
+            ctx.drawImage(frame, 0, 0);
+        });
+        </script>
+    </body>
+</html>

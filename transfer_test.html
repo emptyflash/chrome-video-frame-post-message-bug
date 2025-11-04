@@ -1,0 +1,109 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <title>VideoFrame Transfer Isolation Test</title>
+</head>
+<body>
+    <h1>VideoFrame Transfer Isolation Test</h1>
+    <div id="status">Loading...</div>
+    <div id="console"></div>
+
+    <script>
+        const statusEl = document.getElementById('status');
+        const consoleEl = document.getElementById('console');
+
+        function log(message) {
+            console.log(message);
+            consoleEl.innerHTML += `<div>${message}</div>`;
+        }
+
+        async function runTransferTests() {
+            log('=== Testing VideoFrame Transfer Methods ===');
+
+            // Create a test VideoFrame
+            const canvas = document.createElement('canvas');
+            canvas.width = 100;
+            canvas.height = 100;
+            const ctx = canvas.getContext('2d');
+            ctx.fillStyle = 'green';
+            ctx.fillRect(0, 0, 100, 100);
+            const frame = new VideoFrame(canvas, { timestamp: 0 });
+
+            // Test 1: MessageChannel transfer
+            log('Test 1: MessageChannel transfer...');
+            try {
+                const channel = new MessageChannel();
+                channel.port1.onmessage = (e) => {
+                    log('✓ MessageChannel: Frame received successfully');
+                };
+                channel.port2.postMessage({ type: 'frame', frame: frame.clone() }, [frame.clone()]);
+                log('✓ MessageChannel: Frame sent');
+            } catch (e) {
+                log(`✗ MessageChannel failed: ${e.message}`);
+            }
+
+            // Test 2: Worker transfer
+            log('Test 2: Worker transfer...');
+            try {
+                const workerCode = `
+                    self.onmessage = (e) => {
+                        if (e.data.frame) {
+                            self.postMessage({ type: 'frame_received' });
+                        }
+                    };
+                `;
+                const blob = new Blob([workerCode], { type: 'application/javascript' });
+                const worker = new Worker(URL.createObjectURL(blob));
+                worker.onmessage = (e) => {
+                    if (e.data.type === 'frame_received') {
+                        log('✓ Worker: Frame received successfully');
+                    }
+                };
+                worker.postMessage({ frame: frame.clone() }, [frame.clone()]);
+                log('✓ Worker: Frame sent');
+            } catch (e) {
+                log(`✗ Worker transfer failed: ${e.message}`);
+            }
+
+            // Test 3: BroadcastChannel transfer
+            log('Test 3: BroadcastChannel transfer...');
+            try {
+                const bc1 = new BroadcastChannel('test');
+                const bc2 = new BroadcastChannel('test');
+                bc2.onmessage = (e) => {
+                    if (e.data.frame) {
+                        log('✓ BroadcastChannel: Frame received successfully');
+                    }
+                };
+                bc1.postMessage({ frame: frame.clone() }, [frame.clone()]);
+                log('✓ BroadcastChannel: Frame sent');
+            } catch (e) {
+                log(`✗ BroadcastChannel failed: ${e.message}`);
+            }
+
+            // Test 4: Simple object transfer (control)
+            log('Test 4: Simple object transfer (control)...');
+            try {
+                const channel = new MessageChannel();
+                channel.port1.onmessage = (e) => {
+                    log('✓ Control: Simple object received successfully');
+                };
+                channel.port2.postMessage({ type: 'control', data: 'test' });
+                log('✓ Control: Simple object sent');
+            } catch (e) {
+                log(`✗ Control failed: ${e.message}`);
+            }
+
+            frame.close();
+            log('=== Transfer Tests Complete ===');
+            statusEl.textContent = 'Transfer tests completed - check console';
+        }
+
+        runTransferTests().catch(e => {
+            log(`Test failed: ${e.message}`);
+            statusEl.textContent = 'Tests failed';
+        });
+    </script>
+</body>
+</html>
+

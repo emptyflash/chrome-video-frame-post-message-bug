@@ -1,0 +1,92 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <title>Target Origin Test</title>
+</head>
+<body>
+    <h1>Testing Different Target Origins</h1>
+    <div id="status">Loading...</div>
+    <div id="console"></div>
+
+    <script>
+        const statusEl = document.getElementById('status');
+        const consoleEl = document.getElementById('console');
+
+        function log(message) {
+            console.log(message);
+            consoleEl.innerHTML += `<div>${message}</div>`;
+        }
+
+        async function runTargetOriginTests() {
+            log('=== Testing Different Target Origin Patterns ===');
+
+            // Create test iframe
+            const iframe = document.createElement('iframe');
+            iframe.style.width = '400px';
+            iframe.style.height = '300px';
+            iframe.src = 'https://child.ngrok.io/child.html';
+            document.body.appendChild(iframe);
+
+            // Wait for iframe to load
+            await new Promise(resolve => {
+                iframe.onload = resolve;
+            });
+
+            // Create test VideoFrame
+            const canvas = document.createElement('canvas');
+            canvas.width = 100;
+            canvas.height = 100;
+            const ctx = canvas.getContext('2d');
+            ctx.fillStyle = 'blue';
+            ctx.fillRect(0, 0, 100, 100);
+            const frame = new VideoFrame(canvas, { timestamp: 0 });
+
+            // Test 1: Wildcard targetOrigin
+            log('Test 1: targetOrigin = "*"');
+            try {
+                iframe.contentWindow.postMessage({
+                    type: 'test_frame',
+                    frame: frame.clone()
+                }, '*', [frame.clone()]);
+                log('✓ Frame sent with targetOrigin "*"');
+            } catch (e) {
+                log(`✗ Failed with targetOrigin "*": ${e.message}`);
+            }
+
+            // Test 2: Specific targetOrigin
+            log('Test 2: targetOrigin = "https://child.ngrok.io"');
+            try {
+                iframe.contentWindow.postMessage({
+                    type: 'test_frame',
+                    frame: frame.clone()
+                }, 'https://child.ngrok.io', [frame.clone()]);
+                log('✓ Frame sent with specific targetOrigin');
+            } catch (e) {
+                log(`✗ Failed with specific targetOrigin: ${e.message}`);
+            }
+
+            // Test 3: No transfer (control)
+            log('Test 3: No transfer (control)');
+            try {
+                iframe.contentWindow.postMessage({
+                    type: 'control',
+                    message: 'test message'
+                }, '*');
+                log('✓ Control message sent without transfer');
+            } catch (e) {
+                log(`✗ Control failed: ${e.message}`);
+            }
+
+            frame.close();
+            log('=== Target Origin Tests Complete ===');
+            statusEl.textContent = 'Target origin tests completed';
+        }
+
+        runTargetOriginTests().catch(e => {
+            log(`Test failed: ${e.message}`);
+            statusEl.textContent = 'Tests failed';
+        });
+    </script>
+</body>
+</html>
+
